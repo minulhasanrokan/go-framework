@@ -150,6 +150,20 @@ func TestMIMEHoldsTheBodiesAttachmentsAndInlineImages(t *testing.T) {
 	}
 }
 
+func TestMIMEFailsOnAnInvalidAttachmentContentType(t *testing.T) {
+	email := &mail.Email{
+		ID:          "1",
+		From:        mail.Address{Email: "no-reply@example.com"},
+		To:          []mail.Address{{Email: "taylor@laravel.com"}},
+		Text:        "Hi",
+		Attachments: []mail.Attachment{mail.AttachData([]byte("x"), "report.txt").WithMime("invalid; ==")},
+	}
+
+	if _, err := email.MIME(context.Background()); err == nil || !strings.Contains(err.Error(), "invalid MIME type") {
+		t.Errorf("got %v, want an invalid MIME type error", err)
+	}
+}
+
 func TestAMissingAttachmentFailsTheSend(t *testing.T) {
 	email, err := mail.To(mail.Address{Email: "taylor@laravel.com"}).Render(appContext(t, nil), mail.Message{Text: "Hi", Attachments: []mail.Attachment{mail.AttachFS(fstest.MapFS{}, "gone.pdf")}})
 	if err != nil {

@@ -255,14 +255,22 @@ func (e *Email) MIME(ctx context.Context) ([]byte, error) {
 	if len(inline) > 0 {
 		parts := []part{body}
 		for _, i := range inline {
-			parts = append(parts, file(e.Attachments[i], contents[i], "inline"))
+			p, err := file(e.Attachments[i], contents[i], "inline")
+			if err != nil {
+				return nil, err
+			}
+			parts = append(parts, p)
 		}
 		body = multipartOf("related", parts)
 	}
 	if len(attached) > 0 {
 		parts := []part{body}
 		for _, i := range attached {
-			parts = append(parts, file(e.Attachments[i], contents[i], "attachment"))
+			p, err := file(e.Attachments[i], contents[i], "attachment")
+			if err != nil {
+				return nil, err
+			}
+			parts = append(parts, p)
 		}
 		body = multipartOf("mixed", parts)
 	}
@@ -306,10 +314,14 @@ func textPart(contentType, text string) part {
 	}
 }
 
-func file(attachment Attachment, data []byte, disposition string) part {
-	// check has parsed the content type, which may carry parameters of
-	// its own, such as text/csv; charset=utf-8.
-	mediaType, params, _ := mime.ParseMediaType(attachment.ContentType())
+func file(attachment Attachment, data []byte, disposition string) (part, error) {
+	mediaType, params, err := mime.ParseMediaType(attachment.ContentType())
+	if err != nil {
+		return part{}, fmt.Errorf("mail: the attachment %s has an invalid MIME type %q: %w", attachment.Name(), attachment.ContentType(), err)
+	}
+	if params == nil {
+		params = map[string]string{}
+	}
 	params["name"] = attachment.Name()
 	header := textproto.MIMEHeader{
 		"Content-Type":              {mime.FormatMediaType(mediaType, params)},
@@ -331,7 +343,7 @@ func file(attachment Attachment, data []byte, disposition string) part {
 	body.WriteString(encoded)
 	body.WriteString("\r\n")
 
-	return part{header: header, body: body.Bytes()}
+	return part{header: header, body: body.Bytes()}, nil
 }
 
 func multipartOf(subtype string, parts []part) part {
